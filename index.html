@@ -1,0 +1,2140 @@
+<!doctype html>
+<html lang="id" class="h-full">
+ <head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sistem Monitoring Hafalan Santri</title>
+  <script src="/_sdk/data_sdk.js"></script>
+  <script src="/_sdk/element_sdk.js"></script>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body {
+      box-sizing: border-box;
+    }
+    
+    .loading-spinner {
+      border: 3px solid #f3f4f6;
+      border-top: 3px solid #10b981;
+      border-radius: 50%;
+      width: 16px;
+      height: 16px;
+      animation: spin 1s linear infinite;
+      display: inline-block;
+      margin-left: 8px;
+      vertical-align: middle;
+    }
+    
+    @keyframes spin {
+      0% { transform: rotate(0deg); }
+      100% { transform: rotate(360deg); }
+    }
+  </style>
+  <style>@view-transition { navigation: auto; }</style>
+ </head>
+ <body class="h-full">
+  <div id="app" class="w-full h-full overflow-auto"></div>
+  <script>
+    let allData = [];
+    let currentView = 'dashboard';
+    let selectedPembimbing = null;
+    let selectedTahunAjaran = null;
+    let loadingStates = {};
+    let isInitialized = false;
+
+    const dataHandler = {
+      onDataChanged(data) {
+        allData = data;
+        if (isInitialized) {
+          render();
+        }
+      }
+    };
+
+    function setLoading(key, isLoading) {
+      loadingStates[key] = isLoading;
+      render();
+    }
+
+    function getPembimbing() {
+      return allData.filter(item => item.type === 'pembimbing');
+    }
+
+    function getSantri(pembimbingId = null) {
+      if (pembimbingId) {
+        return allData.filter(item => item.type === 'santri' && item.pembimbing_id === pembimbingId);
+      }
+      return allData.filter(item => item.type === 'santri');
+    }
+
+    function getTahunAjaran() {
+      return allData.filter(item => item.type === 'tahun_ajaran');
+    }
+
+    function getSesi() {
+      return allData.filter(item => item.type === 'sesi');
+    }
+
+    function generateId() {
+      return Date.now().toString(36) + Math.random().toString(36).substr(2);
+    }
+
+    async function handleAddPembimbing(e) {
+      e.preventDefault();
+      const formData = new FormData(e.target);
+      
+      if (allData.filter(item => item.type === 'pembimbing').length >= 999) {
+        showMessage('Batas maksimal 999 pembimbing telah tercapai', 'error');
+        return;
+      }
+
+      setLoading('addPembimbing', true);
+      
+      const result = await window.dataSdk.create({
+        id: generateId(),
+        type: 'pembimbing',
+        nama_pembimbing: formData.get('nama_pembimbing'),
+        nama_halaqoh: formData.get('nama_halaqoh'),
+        created_at: new Date().toISOString()
+      });
+
+      setLoading('addPembimbing', false);
+
+      if (result.isOk) {
+        e.target.reset();
+        showMessage('Pembimbing berhasil ditambahkan', 'success');
+      } else {
+        showMessage('Gagal menambahkan pembimbing', 'error');
+      }
+    }
+
+    async function handleAddSantri(e) {
+      e.preventDefault();
+      const formData = new FormData(e.target);
+      
+      if (allData.filter(item => item.type === 'santri').length >= 999) {
+        showMessage('Batas maksimal 999 santri telah tercapai', 'error');
+        return;
+      }
+
+      setLoading('addSantri', true);
+
+      const result = await window.dataSdk.create({
+        id: generateId(),
+        type: 'santri',
+        pembimbing_id: selectedPembimbing,
+        nis: formData.get('nis'),
+        nama_santri: formData.get('nama_santri'),
+        kelas: formData.get('kelas'),
+        nama_orangtua: formData.get('nama_orangtua'),
+        total_hafalan_juz: parseFloat(formData.get('total_hafalan_juz')) || 0,
+        total_hafalan_halaman: parseFloat(formData.get('total_hafalan_halaman')) || 0,
+        total_hadits: parseFloat(formData.get('total_hadits')) || 0,
+        created_at: new Date().toISOString()
+      });
+
+      setLoading('addSantri', false);
+
+      if (result.isOk) {
+        e.target.reset();
+        showMessage('Santri berhasil ditambahkan', 'success');
+      } else {
+        showMessage('Gagal menambahkan santri', 'error');
+      }
+    }
+
+    async function handleAddTahunAjaran(e) {
+      e.preventDefault();
+      const formData = new FormData(e.target);
+      
+      if (allData.filter(item => item.type === 'tahun_ajaran').length >= 999) {
+        showMessage('Batas maksimal 999 tahun ajaran telah tercapai', 'error');
+        return;
+      }
+
+      setLoading('addTahunAjaran', true);
+
+      const result = await window.dataSdk.create({
+        id: generateId(),
+        type: 'tahun_ajaran',
+        tahun_ajaran: formData.get('tahun_ajaran'),
+        created_at: new Date().toISOString()
+      });
+
+      setLoading('addTahunAjaran', false);
+
+      if (result.isOk) {
+        e.target.reset();
+        showMessage('Tahun ajaran berhasil ditambahkan', 'success');
+      } else {
+        showMessage('Gagal menambahkan tahun ajaran', 'error');
+      }
+    }
+
+    async function handleAddSesi(e) {
+      e.preventDefault();
+      const formData = new FormData(e.target);
+      
+      if (allData.filter(item => item.type === 'sesi').length >= 999) {
+        showMessage('Batas maksimal 999 sesi telah tercapai', 'error');
+        return;
+      }
+
+      setLoading('addSesi', true);
+
+      const result = await window.dataSdk.create({
+        id: generateId(),
+        type: 'sesi',
+        nama_sesi: formData.get('nama_sesi'),
+        jam_mulai: formData.get('jam_mulai'),
+        jam_selesai: formData.get('jam_selesai'),
+        created_at: new Date().toISOString()
+      });
+
+      setLoading('addSesi', false);
+
+      if (result.isOk) {
+        e.target.reset();
+        showMessage('Sesi berhasil ditambahkan', 'success');
+      } else {
+        showMessage('Gagal menambahkan sesi', 'error');
+      }
+    }
+
+    async function handleAddHafalan(e) {
+      e.preventDefault();
+      const formData = new FormData(e.target);
+      
+      if (allData.filter(item => item.type === 'hafalan').length >= 999) {
+        showMessage('Batas maksimal 999 data hafalan telah tercapai', 'error');
+        return;
+      }
+
+      setLoading('addHafalan', true);
+
+      const result = await window.dataSdk.create({
+        id: generateId(),
+        type: 'hafalan',
+        pembimbing_id: selectedPembimbing,
+        santri_id: formData.get('santri_id'),
+        tanggal: formData.get('tanggal'),
+        juz: formData.get('juz'),
+        halaman: parseInt(formData.get('halaman')),
+        nilai: formData.get('nilai'),
+        created_at: new Date().toISOString()
+      });
+
+      setLoading('addHafalan', false);
+
+      if (result.isOk) {
+        e.target.reset();
+        showMessage('Data hafalan berhasil ditambahkan', 'success');
+      } else {
+        showMessage('Gagal menambahkan data hafalan', 'error');
+      }
+    }
+
+    async function handleAddTahsin(e) {
+      e.preventDefault();
+      const formData = new FormData(e.target);
+      
+      if (allData.filter(item => item.type === 'tahsin').length >= 999) {
+        showMessage('Batas maksimal 999 data tahsin telah tercapai', 'error');
+        return;
+      }
+
+      setLoading('addTahsin', true);
+
+      const result = await window.dataSdk.create({
+        id: generateId(),
+        type: 'tahsin',
+        pembimbing_id: selectedPembimbing,
+        santri_id: formData.get('santri_id'),
+        tanggal: formData.get('tanggal'),
+        kategori: formData.get('kategori'),
+        created_at: new Date().toISOString()
+      });
+
+      setLoading('addTahsin', false);
+
+      if (result.isOk) {
+        e.target.reset();
+        showMessage('Data tahsin berhasil ditambahkan', 'success');
+      } else {
+        showMessage('Gagal menambahkan data tahsin', 'error');
+      }
+    }
+
+    async function handleAddMurojaah(e) {
+      e.preventDefault();
+      const formData = new FormData(e.target);
+      
+      if (allData.filter(item => item.type === 'murojaah').length >= 999) {
+        showMessage('Batas maksimal 999 data muroja\'ah telah tercapai', 'error');
+        return;
+      }
+
+      setLoading('addMurojaah', true);
+
+      const result = await window.dataSdk.create({
+        id: generateId(),
+        type: 'murojaah',
+        pembimbing_id: selectedPembimbing,
+        santri_id: formData.get('santri_id'),
+        tanggal: formData.get('tanggal'),
+        surat: formData.get('surat'),
+        ayat: formData.get('ayat'),
+        kualitas: formData.get('kualitas'),
+        catatan: formData.get('catatan') || '',
+        created_at: new Date().toISOString()
+      });
+
+      setLoading('addMurojaah', false);
+
+      if (result.isOk) {
+        e.target.reset();
+        showMessage('Data muroja\'ah berhasil ditambahkan', 'success');
+      } else {
+        showMessage('Gagal menambahkan data muroja\'ah', 'error');
+      }
+    }
+
+    async function handleAddHadits(e) {
+      e.preventDefault();
+      const formData = new FormData(e.target);
+      
+      if (allData.filter(item => item.type === 'hadits').length >= 999) {
+        showMessage('Batas maksimal 999 data hadits telah tercapai', 'error');
+        return;
+      }
+
+      setLoading('addHadits', true);
+
+      const result = await window.dataSdk.create({
+        id: generateId(),
+        type: 'hadits',
+        pembimbing_id: selectedPembimbing,
+        santri_id: formData.get('santri_id'),
+        tanggal: formData.get('tanggal'),
+        hadits_ke: parseInt(formData.get('hadits_ke')),
+        nilai: formData.get('nilai'),
+        created_at: new Date().toISOString()
+      });
+
+      setLoading('addHadits', false);
+
+      if (result.isOk) {
+        e.target.reset();
+        document.getElementById('tanggal_hadits').value = new Date().toISOString().split('T')[0];
+        showMessage('Data hafalan hadits berhasil ditambahkan', 'success');
+      } else {
+        showMessage('Gagal menambahkan data hafalan hadits', 'error');
+      }
+    }
+
+    async function handleAddMutabaah(e) {
+      e.preventDefault();
+      const formData = new FormData(e.target);
+      
+      if (allData.filter(item => item.type === 'mutabaah').length >= 999) {
+        showMessage('Batas maksimal 999 data mutaba\'ah telah tercapai', 'error');
+        return;
+      }
+
+      const aktivitas = [];
+      document.querySelectorAll('input[name="aktivitas"]:checked').forEach(cb => {
+        aktivitas.push(cb.value);
+      });
+
+      setLoading('addMutabaah', true);
+
+      const result = await window.dataSdk.create({
+        id: generateId(),
+        type: 'mutabaah',
+        pembimbing_id: selectedPembimbing,
+        santri_id: formData.get('santri_id'),
+        tanggal: formData.get('tanggal'),
+        aktivitas: aktivitas.join(','),
+        nilai: formData.get('nilai'),
+        created_at: new Date().toISOString()
+      });
+
+      setLoading('addMutabaah', false);
+
+      if (result.isOk) {
+        e.target.reset();
+        document.getElementById('tanggal_mutabaah').value = new Date().toISOString().split('T')[0];
+        showMessage('Data mutaba\'ah berhasil ditambahkan', 'success');
+      } else {
+        showMessage('Gagal menambahkan data mutaba\'ah', 'error');
+      }
+    }
+
+    async function handleAddAbsensi(e) {
+      e.preventDefault();
+      const formData = new FormData(e.target);
+      
+      if (allData.filter(item => item.type === 'absensi').length >= 999) {
+        showMessage('Batas maksimal 999 data absensi telah tercapai', 'error');
+        return;
+      }
+
+      const keteranganCheckboxes = document.querySelectorAll('input[name="keterangan"]:checked');
+      if (keteranganCheckboxes.length === 0) {
+        showMessage('Silakan pilih keterangan kehadiran', 'error');
+        return;
+      }
+
+      const keterangan = Array.from(keteranganCheckboxes).map(cb => cb.value).join(', ');
+
+      setLoading('addAbsensi', true);
+
+      const result = await window.dataSdk.create({
+        id: generateId(),
+        type: 'absensi',
+        pembimbing_id: selectedPembimbing,
+        santri_id: formData.get('santri_id'),
+        tanggal: formData.get('tanggal'),
+        sesi: formData.get('sesi'),
+        keterangan: keterangan,
+        created_at: new Date().toISOString()
+      });
+
+      setLoading('addAbsensi', false);
+
+      if (result.isOk) {
+        e.target.reset();
+        document.getElementById('tanggal_absensi').value = new Date().toISOString().split('T')[0];
+        showMessage('Data absensi berhasil ditambahkan', 'success');
+      } else {
+        showMessage('Gagal menambahkan data absensi', 'error');
+      }
+    }
+
+    function handleKeteranganCheckbox(clickedCheckbox) {
+      const allCheckboxes = document.querySelectorAll('input[name="keterangan"]');
+      allCheckboxes.forEach(cb => {
+        if (cb !== clickedCheckbox) {
+          cb.checked = false;
+        }
+      });
+    }
+
+    async function handleAddTasmi(e) {
+      e.preventDefault();
+      const formData = new FormData(e.target);
+      
+      if (allData.filter(item => item.type === 'tasmi').length >= 999) {
+        showMessage('Batas maksimal 999 data tasmi\' telah tercapai', 'error');
+        return;
+      }
+
+      setLoading('addTasmi', true);
+
+      const result = await window.dataSdk.create({
+        id: generateId(),
+        type: 'tasmi',
+        pembimbing_id: selectedPembimbing,
+        santri_id: formData.get('santri_id'),
+        tanggal: formData.get('tanggal'),
+        juz: formData.get('juz'),
+        halaman: parseInt(formData.get('halaman')),
+        nilai: formData.get('nilai'),
+        created_at: new Date().toISOString()
+      });
+
+      setLoading('addTasmi', false);
+
+      if (result.isOk) {
+        e.target.reset();
+        document.getElementById('tanggal_tasmi').value = new Date().toISOString().split('T')[0];
+        showMessage('Data tasmi\' berhasil ditambahkan', 'success');
+      } else {
+        showMessage('Gagal menambahkan data tasmi\'', 'error');
+      }
+    }
+
+    function showMessage(message, type) {
+      const messageDiv = document.createElement('div');
+      messageDiv.className = `fixed top-4 right-4 px-6 py-3 rounded-lg shadow-lg z-50 ${type === 'success' ? 'bg-green-500' : 'bg-red-500'} text-white`;
+      messageDiv.textContent = message;
+      document.body.appendChild(messageDiv);
+      
+      setTimeout(() => {
+        messageDiv.remove();
+      }, 3000);
+    }
+
+    function renderDashboard() {
+      const pembimbing = getPembimbing();
+      const santri = getSantri();
+      
+      const totalPembimbing = pembimbing.length;
+      const totalSantri = santri.length;
+      const rataRataHafalan = santri.length > 0 
+        ? (santri.reduce((sum, s) => sum + (s.total_hafalan_juz || 0), 0) / santri.length).toFixed(2)
+        : 0;
+
+      return `
+        <div class="p-6 bg-green-50">
+          <div class="max-w-7xl mx-auto">
+            <div class="text-center mb-8">
+              <h1 class="text-4xl font-bold mb-4 text-green-700">Selamat Datang di Sistem Monitoring Hafalan Santri</h1>
+              <p class="text-lg text-gray-600">Sistem ini membantu Muhafizhah untuk mengelola dan memantau perkembangan hafalan santri secara terstruktur dan profesional.</p>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+              <div class="bg-white rounded-lg shadow-lg p-6">
+                <div class="text-center">
+                  <div class="mb-3 flex justify-center">
+                    <img src="https://i.ibb.co.com/mV1MmMHF/pak-guru.jpg" alt="pak guru" class="w-20 h-20 object-cover rounded-full" onerror="this.src=''; this.alt='Pembimbing'; this.style.display='none';">
+                  </div>
+                  <h3 class="text-2xl font-bold mb-2 text-green-600">${totalPembimbing}</h3>
+                  <p class="text-sm text-gray-600">Total Pembimbing</p>
+                </div>
+              </div>
+
+              <div class="bg-white rounded-lg shadow-lg p-6">
+                <div class="text-center">
+                  <div class="mb-3 flex justify-center">
+                    <img src="https://i.ibb.co.com/Cp4RvHzm/wali-siswa.jpg" alt="wali siswa" class="w-20 h-20 object-cover rounded-full" onerror="this.src=''; this.alt='Santri'; this.style.display='none';">
+                  </div>
+                  <h3 class="text-2xl font-bold mb-2 text-green-600">${totalSantri}</h3>
+                  <p class="text-sm text-gray-600">Total Santri</p>
+                </div>
+              </div>
+
+              <div class="bg-white rounded-lg shadow-lg p-6">
+                <div class="text-center">
+                  <div class="text-5xl mb-2">📖</div>
+                  <h3 class="text-2xl font-bold mb-2 text-green-600">${rataRataHafalan} Juz</h3>
+                  <p class="text-sm text-gray-600">Rata-rata Hafalan</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderKelolaPembimbing() {
+      const pembimbing = getPembimbing();
+
+      return `
+        <div class="p-6 bg-green-50">
+          <div class="max-w-4xl mx-auto">
+            <h2 class="text-3xl font-bold mb-6 text-green-700">Kelola Pembimbing</h2>
+            
+            <div class="bg-white rounded-lg shadow-lg p-6 mb-6">
+              <h3 class="text-xl font-semibold mb-4 text-gray-800">Tambah Pembimbing Baru</h3>
+              <form id="formPembimbing" onsubmit="handleAddPembimbing(event)">
+                <div class="mb-4">
+                  <label for="nama_pembimbing" class="block text-sm font-medium mb-2 text-gray-700">Nama Pembimbing</label>
+                  <input type="text" id="nama_pembimbing" name="nama_pembimbing" required
+                    class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500">
+                </div>
+                <div class="mb-4">
+                  <label for="nama_halaqoh" class="block text-sm font-medium mb-2 text-gray-700">Nama Halaqoh</label>
+                  <input type="text" id="nama_halaqoh" name="nama_halaqoh" required
+                    class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500">
+                </div>
+                <button type="submit" 
+                  class="px-6 py-2 bg-green-600 rounded-lg text-white font-medium hover:bg-green-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                  ${loadingStates.addPembimbing ? 'disabled' : ''}>
+                  Simpan Pembimbing
+                  ${loadingStates.addPembimbing ? '<span class="loading-spinner"></span>' : ''}
+                </button>
+              </form>
+            </div>
+
+            <div class="bg-white rounded-lg shadow-lg p-6">
+              <h3 class="text-xl font-semibold mb-4 text-gray-800">Daftar Pembimbing</h3>
+              ${pembimbing.length === 0 ? `
+                <p class="text-center py-8 text-gray-500">Belum ada data pembimbing</p>
+              ` : `
+                <div class="overflow-x-auto">
+                  <table class="w-full">
+                    <thead>
+                      <tr class="border-b-2 border-gray-300">
+                        <th class="text-left py-3 px-4 text-gray-700">Nama Pembimbing</th>
+                        <th class="text-left py-3 px-4 text-gray-700">Nama Halaqoh</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      ${pembimbing.map(p => `
+                        <tr class="border-b border-gray-200">
+                          <td class="py-3 px-4 text-gray-800">${p.nama_pembimbing}</td>
+                          <td class="py-3 px-4 text-gray-800">${p.nama_halaqoh}</td>
+                        </tr>
+                      `).join('')}
+                    </tbody>
+                  </table>
+                </div>
+              `}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderPembimbingMenu() {
+      const pembimbing = getPembimbing();
+      const tahunAjaran = getTahunAjaran();
+
+      if (pembimbing.length === 0) {
+        return `
+          <div class="p-6 bg-green-50">
+            <div class="max-w-4xl mx-auto">
+              <h2 class="text-3xl font-bold mb-6 text-green-700">Menu Pembimbing</h2>
+              <div class="bg-white rounded-lg shadow-lg p-6">
+                <p class="text-center py-8 text-gray-500">Belum ada pembimbing. Silakan tambahkan pembimbing terlebih dahulu.</p>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      if (!selectedPembimbing) {
+        return `
+          <div class="p-6 bg-green-50">
+            <div class="max-w-4xl mx-auto">
+              <h2 class="text-3xl font-bold mb-6 text-green-700">Pilih Pembimbing</h2>
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                ${pembimbing.map(p => `
+                  <button onclick="selectPembimbing('${p.id}')"
+                    class="bg-white rounded-lg shadow-lg p-6 text-left hover:shadow-xl transition-shadow">
+                    <h3 class="text-xl font-semibold mb-2 text-green-600">${p.nama_pembimbing}</h3>
+                    <p class="text-gray-600">Halaqoh: ${p.nama_halaqoh}</p>
+                  </button>
+                `).join('')}
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      const pembimbingData = pembimbing.find(p => p.id === selectedPembimbing);
+
+      return `
+        <div class="p-6 bg-green-50">
+          <div class="max-w-6xl mx-auto">
+            <div class="mb-6 flex justify-between items-center">
+              <div>
+                <h2 class="text-3xl font-bold text-green-700">${pembimbingData.nama_pembimbing}</h2>
+                <p class="text-gray-600">Halaqoh: ${pembimbingData.nama_halaqoh}</p>
+              </div>
+              <button onclick="unselectPembimbing()"
+                class="px-4 py-2 bg-gray-500 text-white rounded-lg hover:bg-gray-600 transition-colors">
+                Kembali
+              </button>
+            </div>
+
+            ${tahunAjaran.length > 0 ? `
+              <div class="mb-6 bg-white rounded-lg shadow-lg p-4">
+                <label for="select_tahun_ajaran" class="block text-sm font-medium mb-2 text-gray-700">Pilih Tahun Ajaran</label>
+                <select id="select_tahun_ajaran" onchange="setTahunAjaran(this.value)"
+                  class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500">
+                  <option value="">-- Pilih Tahun Ajaran --</option>
+                  ${tahunAjaran.map(ta => `
+                    <option value="${ta.tahun_ajaran}" ${selectedTahunAjaran === ta.tahun_ajaran ? 'selected' : ''}>
+                      ${ta.tahun_ajaran}
+                    </option>
+                  `).join('')}
+                </select>
+              </div>
+            ` : ''}
+
+            <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+              ${[
+                { id: 'kelola-santri', label: 'Kelola Santri', icon: '👥' },
+                { id: 'tahun-ajaran', label: 'Tahun Ajaran', icon: '📅' },
+                { id: 'input-hafalan', label: 'Input Hafalan', icon: '📖' },
+                { id: 'input-tahsin', label: 'Input Tahsin', icon: '✍️' },
+                { id: 'input-murojaah', label: 'Input Muroja\'ah', icon: '🔄' },
+                { id: 'input-hadits', label: 'Input Hadits', icon: '📜' },
+                { id: 'mutabaah', label: 'Mutaba\'ah', icon: '📝' },
+                { id: 'absensi', label: 'Absensi', icon: '📋' },
+                { id: 'tasmi', label: 'Tasmi\'', icon: '🎤' },
+                { id: 'laporan-pekan', label: 'Laporan Pekan', icon: '📊' },
+                { id: 'laporan-bulanan', label: 'Laporan Bulanan', icon: '📈' },
+                { id: 'raport', label: 'Raport Semester', icon: '🎓' }
+              ].map(menu => `
+                <button onclick="navigateTo('${menu.id}')"
+                  class="bg-white rounded-lg shadow-lg p-6 text-center hover:shadow-xl transition-shadow">
+                  <div class="text-4xl mb-2">${menu.icon}</div>
+                  <p class="font-medium text-gray-800">${menu.label}</p>
+                </button>
+              `).join('')}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderKelolaSantri() {
+      const santri = getSantri(selectedPembimbing);
+
+      return `
+        <div class="p-6 bg-green-50">
+          <div class="max-w-4xl mx-auto">
+            <div class="mb-6">
+              <button onclick="navigateTo('pembimbing')"
+                class="px-4 py-2 bg-gray-500 text-white rounded-lg hover:bg-gray-600 transition-colors">
+                ← Kembali
+              </button>
+            </div>
+
+            <h2 class="text-3xl font-bold mb-6 text-green-700">Kelola Santri</h2>
+            
+            <div class="bg-white rounded-lg shadow-lg p-6 mb-6">
+              <h3 class="text-xl font-semibold mb-4 text-gray-800">Tambah Santri Baru</h3>
+              <form id="formSantri" onsubmit="handleAddSantri(event)">
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+                  <div>
+                    <label for="nis" class="block text-sm font-medium mb-2 text-gray-700">NIS</label>
+                    <input type="text" id="nis" name="nis" required
+                      class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500">
+                  </div>
+                  <div>
+                    <label for="nama_santri" class="block text-sm font-medium mb-2 text-gray-700">Nama Santri</label>
+                    <input type="text" id="nama_santri" name="nama_santri" required
+                      class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500">
+                  </div>
+                  <div>
+                    <label for="kelas" class="block text-sm font-medium mb-2 text-gray-700">Kelas</label>
+                    <input type="text" id="kelas" name="kelas" required
+                      class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500">
+                  </div>
+                  <div>
+                    <label for="nama_orangtua" class="block text-sm font-medium mb-2 text-gray-700">Nama Orang Tua</label>
+                    <input type="text" id="nama_orangtua" name="nama_orangtua" required
+                      class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500">
+                  </div>
+                  <div>
+                    <label for="total_hafalan_juz" class="block text-sm font-medium mb-2 text-gray-700">Total Hafalan (Juz)</label>
+                    <input type="number" step="0.1" id="total_hafalan_juz" name="total_hafalan_juz" value="0"
+                      class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500">
+                  </div>
+                  <div>
+                    <label for="total_hafalan_halaman" class="block text-sm font-medium mb-2 text-gray-700">Total Hafalan (Halaman)</label>
+                    <input type="number" id="total_hafalan_halaman" name="total_hafalan_halaman" value="0"
+                      class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500">
+                  </div>
+                  <div>
+                    <label for="total_hadits" class="block text-sm font-medium mb-2 text-gray-700">Total Hadits</label>
+                    <input type="number" id="total_hadits" name="total_hadits" value="0"
+                      class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500">
+                  </div>
+                </div>
+                <button type="submit" 
+                  class="px-6 py-2 bg-green-600 rounded-lg text-white font-medium hover:bg-green-700 transition-colors disabled:opacity-50"
+                  ${loadingStates.addSantri ? 'disabled' : ''}>
+                  Simpan Data Santri
+                  ${loadingStates.addSantri ? '<span class="loading-spinner"></span>' : ''}
+                </button>
+              </form>
+            </div>
+
+            <div class="bg-white rounded-lg shadow-lg p-6">
+              <h3 class="text-xl font-semibold mb-4 text-gray-800">Daftar Santri</h3>
+              ${santri.length === 0 ? `
+                <p class="text-center py-8 text-gray-500">Belum ada data santri</p>
+              ` : `
+                <div class="overflow-x-auto">
+                  <table class="w-full text-sm">
+                    <thead>
+                      <tr class="border-b-2 border-gray-300">
+                        <th class="text-left py-3 px-2 text-gray-700">NIS</th>
+                        <th class="text-left py-3 px-2 text-gray-700">Nama</th>
+                        <th class="text-left py-3 px-2 text-gray-700">Kelas</th>
+                        <th class="text-left py-3 px-2 text-gray-700">Hafalan</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      ${santri.map(s => `
+                        <tr class="border-b border-gray-200">
+                          <td class="py-3 px-2 text-gray-800">${s.nis}</td>
+                          <td class="py-3 px-2 text-gray-800">${s.nama_santri}</td>
+                          <td class="py-3 px-2 text-gray-800">${s.kelas}</td>
+                          <td class="py-3 px-2 text-gray-800">${s.total_hafalan_juz} Juz</td>
+                        </tr>
+                      `).join('')}
+                    </tbody>
+                  </table>
+                </div>
+              `}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderTahunAjaran() {
+      const tahunAjaran = getTahunAjaran();
+
+      return `
+        <div class="p-6 bg-green-50">
+          <div class="max-w-4xl mx-auto">
+            <div class="mb-6">
+              <button onclick="navigateTo('pembimbing')"
+                class="px-4 py-2 bg-gray-500 text-white rounded-lg hover:bg-gray-600 transition-colors">
+                ← Kembali
+              </button>
+            </div>
+
+            <h2 class="text-3xl font-bold mb-6 text-green-700">Tahun Ajaran</h2>
+            
+            <div class="bg-white rounded-lg shadow-lg p-6 mb-6">
+              <h3 class="text-xl font-semibold mb-4 text-gray-800">Tambah Tahun Ajaran</h3>
+              <form id="formTahunAjaran" onsubmit="handleAddTahunAjaran(event)">
+                <div class="mb-4">
+                  <label for="tahun_ajaran" class="block text-sm font-medium mb-2 text-gray-700">Pilih Tahun Ajaran</label>
+                  <select id="tahun_ajaran" name="tahun_ajaran" required
+                    class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500">
+                    <option value="">-- Pilih Tahun Ajaran --</option>
+                    ${Array.from({length: 25}, (_, i) => 2026 + i).map(year => `
+                      <option value="${year}/${year+1}">${year}/${year+1}</option>
+                    `).join('')}
+                  </select>
+                </div>
+                <button type="submit" 
+                  class="px-6 py-2 bg-green-600 rounded-lg text-white font-medium hover:bg-green-700 transition-colors disabled:opacity-50"
+                  ${loadingStates.addTahunAjaran ? 'disabled' : ''}>
+                  Simpan Tahun Ajaran
+                  ${loadingStates.addTahunAjaran ? '<span class="loading-spinner"></span>' : ''}
+                </button>
+              </form>
+            </div>
+
+            <div class="bg-white rounded-lg shadow-lg p-6">
+              <h3 class="text-xl font-semibold mb-4 text-gray-800">Daftar Tahun Ajaran</h3>
+              ${tahunAjaran.length === 0 ? `
+                <p class="text-center py-8 text-gray-500">Belum ada tahun ajaran</p>
+              ` : `
+                <div class="space-y-2">
+                  ${tahunAjaran.map(ta => `
+                    <div class="p-3 bg-green-50 rounded">
+                      <p class="text-gray-800 font-medium">${ta.tahun_ajaran}</p>
+                    </div>
+                  `).join('')}
+                </div>
+              `}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderKelolaSesi() {
+      const sesi = getSesi();
+
+      return `
+        <div class="p-6 bg-green-50">
+          <div class="max-w-4xl mx-auto">
+            <h2 class="text-3xl font-bold mb-6 text-green-700">Kelola Sesi</h2>
+            
+            <div class="bg-white rounded-lg shadow-lg p-6 mb-6">
+              <h3 class="text-xl font-semibold mb-4 text-gray-800">Tambah Sesi Baru</h3>
+              <form id="formSesi" onsubmit="handleAddSesi(event)">
+                <div class="mb-4">
+                  <label for="nama_sesi" class="block text-sm font-medium mb-2 text-gray-700">Nama Sesi</label>
+                  <input type="text" id="nama_sesi" name="nama_sesi" required placeholder="Contoh: Sesi Pagi"
+                    class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500">
+                </div>
+                <div class="grid grid-cols-2 gap-4 mb-4">
+                  <div>
+                    <label for="jam_mulai" class="block text-sm font-medium mb-2 text-gray-700">Jam Mulai</label>
+                    <input type="time" id="jam_mulai" name="jam_mulai" required
+                      class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500">
+                  </div>
+                  <div>
+                    <label for="jam_selesai" class="block text-sm font-medium mb-2 text-gray-700">Jam Selesai</label>
+                    <input type="time" id="jam_selesai" name="jam_selesai" required
+                      class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500">
+                  </div>
+                </div>
+                <button type="submit" 
+                  class="px-6 py-2 bg-green-600 rounded-lg text-white font-medium hover:bg-green-700 transition-colors disabled:opacity-50"
+                  ${loadingStates.addSesi ? 'disabled' : ''}>
+                  Simpan Sesi
+                  ${loadingStates.addSesi ? '<span class="loading-spinner"></span>' : ''}
+                </button>
+              </form>
+            </div>
+
+            <div class="bg-white rounded-lg shadow-lg p-6">
+              <h3 class="text-xl font-semibold mb-4 text-gray-800">Daftar Sesi</h3>
+              ${sesi.length === 0 ? `
+                <p class="text-center py-8 text-gray-500">Belum ada sesi</p>
+              ` : `
+                <div class="space-y-3">
+                  ${sesi.map(s => `
+                    <div class="p-4 bg-green-50 rounded-lg">
+                      <h4 class="font-semibold mb-1 text-gray-800">${s.nama_sesi}</h4>
+                      <p class="text-sm text-gray-600">${s.jam_mulai} - ${s.jam_selesai}</p>
+                    </div>
+                  `).join('')}
+                </div>
+              `}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderInputHafalan() {
+      const santri = getSantri(selectedPembimbing);
+      const hafalan = allData.filter(item => item.type === 'hafalan' && item.pembimbing_id === selectedPembimbing);
+
+      return `
+        <div class="p-6 bg-green-50">
+          <div class="max-w-4xl mx-auto">
+            <div class="mb-6">
+              <button onclick="navigateTo('pembimbing')"
+                class="px-4 py-2 bg-gray-500 text-white rounded-lg hover:bg-gray-600 transition-colors">
+                ← Kembali
+              </button>
+            </div>
+
+            <h2 class="text-3xl font-bold mb-6 text-green-700">Input Hafalan</h2>
+            
+            ${santri.length === 0 ? `
+              <div class="bg-white rounded-lg shadow-lg p-6">
+                <p class="text-center py-8 text-gray-500">Belum ada santri. Silakan tambahkan santri terlebih dahulu.</p>
+              </div>
+            ` : `
+              <div class="bg-white rounded-lg shadow-lg p-6 mb-6">
+                <h3 class="text-xl font-semibold mb-4 text-gray-800">Tambah Hafalan Baru</h3>
+                <form id="formHafalan" onsubmit="handleAddHafalan(event)">
+                  <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+                    <div>
+                      <label for="tanggal_hafalan" class="block text-sm font-medium mb-2 text-gray-700">Tanggal</label>
+                      <input type="date" id="tanggal_hafalan" name="tanggal" required
+                        class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500">
+                    </div>
+                    <div>
+                      <label for="santri_id_hafalan" class="block text-sm font-medium mb-2 text-gray-700">Nama Santri</label>
+                      <select id="santri_id_hafalan" name="santri_id" required
+                        class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500">
+                        <option value="">-- Pilih Santri --</option>
+                        ${santri.map(s => `<option value="${s.id}">${s.nama_santri}</option>`).join('')}
+                      </select>
+                    </div>
+                    <div>
+                      <label for="juz" class="block text-sm font-medium mb-2 text-gray-700">Juz</label>
+                      <select id="juz" name="juz" required
+                        class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500">
+                        <option value="">-- Pilih Juz --</option>
+                        ${Array.from({length: 30}, (_, i) => i + 1).map(juz => `
+                          <option value="Juz ${juz}">Juz ${juz}</option>
+                        `).join('')}
+                      </select>
+                    </div>
+                    <div>
+                      <label for="halaman" class="block text-sm font-medium mb-2 text-gray-700">Halaman</label>
+                      <input type="number" id="halaman" name="halaman" required
+                        class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500">
+                    </div>
+                    <div>
+                      <label for="nilai" class="block text-sm font-medium mb-2 text-gray-700">Nilai</label>
+                      <select id="nilai" name="nilai" required
+                        class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500">
+                        <option value="">-- Pilih Nilai --</option>
+                        <option value="Mumtaz">Mumtaz</option>
+                        <option value="Jayyid Zidan">Jayyid Zidan</option>
+                        <option value="Jayyid">Jayyid</option>
+                        <option value="Makbul">Makbul</option>
+                      </select>
+                    </div>
+                  </div>
+                  <button type="submit" 
+                    class="px-6 py-2 bg-green-600 rounded-lg text-white font-medium hover:bg-green-700 transition-colors disabled:opacity-50"
+                    ${loadingStates.addHafalan ? 'disabled' : ''}>
+                    Simpan Hafalan
+                    ${loadingStates.addHafalan ? '<span class="loading-spinner"></span>' : ''}
+                  </button>
+                </form>
+              </div>
+
+              <div class="bg-white rounded-lg shadow-lg p-6">
+                <h3 class="text-xl font-semibold mb-4 text-gray-800">Daftar Hafalan</h3>
+                ${hafalan.length === 0 ? `
+                  <p class="text-center py-8 text-gray-500">Belum ada data hafalan</p>
+                ` : `
+                  <div class="overflow-x-auto">
+                    <table class="w-full text-sm">
+                      <thead>
+                        <tr class="border-b-2 border-gray-300">
+                          <th class="text-left py-3 px-2 text-gray-700">Tanggal</th>
+                          <th class="text-left py-3 px-2 text-gray-700">Santri</th>
+                          <th class="text-left py-3 px-2 text-gray-700">Juz</th>
+                          <th class="text-left py-3 px-2 text-gray-700">Halaman</th>
+                          <th class="text-left py-3 px-2 text-gray-700">Nilai</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        ${hafalan.map(h => {
+                          const santriData = santri.find(s => s.id === h.santri_id);
+                          return `
+                            <tr class="border-b border-gray-200">
+                              <td class="py-3 px-2 text-gray-800">${new Date(h.tanggal).toLocaleDateString('id-ID')}</td>
+                              <td class="py-3 px-2 text-gray-800">${santriData ? santriData.nama_santri : '-'}</td>
+                              <td class="py-3 px-2 text-gray-800">${h.juz}</td>
+                              <td class="py-3 px-2 text-gray-800">${h.halaman}</td>
+                              <td class="py-3 px-2 text-gray-800">${h.nilai}</td>
+                            </tr>
+                          `;
+                        }).join('')}
+                      </tbody>
+                    </table>
+                  </div>
+                `}
+              </div>
+            `}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderInputTahsin() {
+      const santri = getSantri(selectedPembimbing);
+      const tahsin = allData.filter(item => item.type === 'tahsin' && item.pembimbing_id === selectedPembimbing);
+
+      return `
+        <div class="p-6 bg-green-50">
+          <div class="max-w-4xl mx-auto">
+            <div class="mb-6">
+              <button onclick="navigateTo('pembimbing')"
+                class="px-4 py-2 bg-gray-500 text-white rounded-lg hover:bg-gray-600 transition-colors">
+                ← Kembali
+              </button>
+            </div>
+
+            <h2 class="text-3xl font-bold mb-6 text-green-700">Input Tahsin</h2>
+            
+            ${santri.length === 0 ? `
+              <div class="bg-white rounded-lg shadow-lg p-6">
+                <p class="text-center py-8 text-gray-500">Belum ada santri. Silakan tambahkan santri terlebih dahulu.</p>
+              </div>
+            ` : `
+              <div class="bg-white rounded-lg shadow-lg p-6 mb-6">
+                <h3 class="text-xl font-semibold mb-4 text-gray-800">Tambah Penilaian Tahsin</h3>
+                <form id="formTahsin" onsubmit="handleAddTahsin(event)">
+                  <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+                    <div>
+                      <label for="tanggal_tahsin" class="block text-sm font-medium mb-2 text-gray-700">Tanggal</label>
+                      <input type="date" id="tanggal_tahsin" name="tanggal" required
+                        class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500">
+                    </div>
+                    <div>
+                      <label for="santri_id_tahsin" class="block text-sm font-medium mb-2 text-gray-700">Nama Santri</label>
+                      <select id="santri_id_tahsin" name="santri_id" required
+                        class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500">
+                        <option value="">-- Pilih Santri --</option>
+                        ${santri.map(s => `<option value="${s.id}">${s.nama_santri}</option>`).join('')}
+                      </select>
+                    </div>
+                    <div>
+                      <label for="kategori" class="block text-sm font-medium mb-2 text-gray-700">Kategori</label>
+                      <select id="kategori" name="kategori" required
+                        class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500">
+                        <option value="">-- Pilih Kategori --</option>
+                        <option value="Makharijul Huruf">Makharijul Huruf</option>
+                        <option value="Tajwid">Tajwid</option>
+                      </select>
+                    </div>
+                  </div>
+                  <button type="submit" 
+                    class="px-6 py-2 bg-green-600 rounded-lg text-white font-medium hover:bg-green-700 transition-colors disabled:opacity-50"
+                    ${loadingStates.addTahsin ? 'disabled' : ''}>
+                    Simpan Penilaian
+                    ${loadingStates.addTahsin ? '<span class="loading-spinner"></span>' : ''}
+                  </button>
+                </form>
+              </div>
+
+              <div class="bg-white rounded-lg shadow-lg p-6">
+                <h3 class="text-xl font-semibold mb-4 text-gray-800">Daftar Penilaian Tahsin</h3>
+                ${tahsin.length === 0 ? `
+                  <p class="text-center py-8 text-gray-500">Belum ada data tahsin</p>
+                ` : `
+                  <div class="overflow-x-auto">
+                    <table class="w-full text-sm">
+                      <thead>
+                        <tr class="border-b-2 border-gray-300">
+                          <th class="text-left py-3 px-2 text-gray-700">Tanggal</th>
+                          <th class="text-left py-3 px-2 text-gray-700">Santri</th>
+                          <th class="text-left py-3 px-2 text-gray-700">Kategori</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        ${tahsin.map(t => {
+                          const santriData = santri.find(s => s.id === t.santri_id);
+                          return `
+                            <tr class="border-b border-gray-200">
+                              <td class="py-3 px-2 text-gray-800">${new Date(t.tanggal).toLocaleDateString('id-ID')}</td>
+                              <td class="py-3 px-2 text-gray-800">${santriData ? santriData.nama_santri : '-'}</td>
+                              <td class="py-3 px-2 text-gray-800">${t.kategori}</td>
+                            </tr>
+                          `;
+                        }).join('')}
+                      </tbody>
+                    </table>
+                  </div>
+                `}
+              </div>
+            `}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderInputMurojaah() {
+      const santri = getSantri(selectedPembimbing);
+      const murojaah = allData.filter(item => item.type === 'murojaah' && item.pembimbing_id === selectedPembimbing);
+
+      return `
+        <div class="p-6 bg-green-50">
+          <div class="max-w-4xl mx-auto">
+            <div class="mb-6">
+              <button onclick="navigateTo('pembimbing')"
+                class="px-4 py-2 bg-gray-500 text-white rounded-lg hover:bg-gray-600 transition-colors">
+                ← Kembali
+              </button>
+            </div>
+
+            <h2 class="text-3xl font-bold mb-6 text-green-700">Input Muroja'ah</h2>
+            
+            ${santri.length === 0 ? `
+              <div class="bg-white rounded-lg shadow-lg p-6">
+                <p class="text-center py-8 text-gray-500">Belum ada santri. Silakan tambahkan santri terlebih dahulu.</p>
+              </div>
+            ` : `
+              <div class="bg-white rounded-lg shadow-lg p-6 mb-6">
+                <h3 class="text-xl font-semibold mb-4 text-gray-800">Tambah Muroja'ah</h3>
+                <form id="formMurojaah" onsubmit="handleAddMurojaah(event)">
+                  <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+                    <div>
+                      <label for="tanggal_murojaah" class="block text-sm font-medium mb-2 text-gray-700">Tanggal</label>
+                      <input type="date" id="tanggal_murojaah" name="tanggal" required
+                        class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500">
+                    </div>
+                    <div>
+                      <label for="santri_id_murojaah" class="block text-sm font-medium mb-2 text-gray-700">Nama Santri</label>
+                      <select id="santri_id_murojaah" name="santri_id" required
+                        class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500">
+                        <option value="">-- Pilih Santri --</option>
+                        ${santri.map(s => `<option value="${s.id}">${s.nama_santri}</option>`).join('')}
+                      </select>
+                    </div>
+                    <div>
+                      <label for="surat" class="block text-sm font-medium mb-2 text-gray-700">Surat</label>
+                      <input type="text" id="surat" name="surat" required
+                        class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500">
+                    </div>
+                    <div>
+                      <label for="ayat" class="block text-sm font-medium mb-2 text-gray-700">Ayat</label>
+                      <input type="text" id="ayat" name="ayat" required
+                        class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500">
+                    </div>
+                    <div>
+                      <label for="kualitas" class="block text-sm font-medium mb-2 text-gray-700">Kualitas</label>
+                      <select id="kualitas" name="kualitas" required
+                        class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500">
+                        <option value="">-- Pilih Kualitas --</option>
+                        <option value="Sangat Baik">Sangat Baik</option>
+                        <option value="Baik">Baik</option>
+                        <option value="Cukup">Cukup</option>
+                        <option value="Kurang">Kurang</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label for="catatan" class="block text-sm font-medium mb-2 text-gray-700">Catatan</label>
+                      <input type="text" id="catatan" name="catatan"
+                        class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500">
+                    </div>
+                  </div>
+                  <button type="submit" 
+                    class="px-6 py-2 bg-green-600 rounded-lg text-white font-medium hover:bg-green-700 transition-colors disabled:opacity-50"
+                    ${loadingStates.addMurojaah ? 'disabled' : ''}>
+                    Simpan Muroja'ah
+                    ${loadingStates.addMurojaah ? '<span class="loading-spinner"></span>' : ''}
+                  </button>
+                </form>
+              </div>
+
+              <div class="bg-white rounded-lg shadow-lg p-6">
+                <h3 class="text-xl font-semibold mb-4 text-gray-800">Daftar Muroja'ah</h3>
+                ${murojaah.length === 0 ? `
+                  <p class="text-center py-8 text-gray-500">Belum ada data muroja'ah</p>
+                ` : `
+                  <div class="overflow-x-auto">
+                    <table class="w-full text-sm">
+                      <thead>
+                        <tr class="border-b-2 border-gray-300">
+                          <th class="text-left py-3 px-2 text-gray-700">Tanggal</th>
+                          <th class="text-left py-3 px-2 text-gray-700">Santri</th>
+                          <th class="text-left py-3 px-2 text-gray-700">Surat</th>
+                          <th class="text-left py-3 px-2 text-gray-700">Ayat</th>
+                          <th class="text-left py-3 px-2 text-gray-700">Kualitas</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        ${murojaah.map(m => {
+                          const santriData = santri.find(s => s.id === m.santri_id);
+                          return `
+                            <tr class="border-b border-gray-200">
+                              <td class="py-3 px-2 text-gray-800">${new Date(m.tanggal).toLocaleDateString('id-ID')}</td>
+                              <td class="py-3 px-2 text-gray-800">${santriData ? santriData.nama_santri : '-'}</td>
+                              <td class="py-3 px-2 text-gray-800">${m.surat}</td>
+                              <td class="py-3 px-2 text-gray-800">${m.ayat}</td>
+                              <td class="py-3 px-2 text-gray-800">${m.kualitas}</td>
+                            </tr>
+                          `;
+                        }).join('')}
+                      </tbody>
+                    </table>
+                  </div>
+                `}
+              </div>
+            `}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderInputHadits() {
+      const santri = getSantri(selectedPembimbing);
+      const hadits = allData.filter(item => item.type === 'hadits' && item.pembimbing_id === selectedPembimbing);
+      const today = new Date().toISOString().split('T')[0];
+
+      return `
+        <div class="p-6 bg-green-50">
+          <div class="max-w-4xl mx-auto">
+            <div class="mb-6">
+              <button onclick="navigateTo('pembimbing')"
+                class="px-4 py-2 bg-gray-500 text-white rounded-lg hover:bg-gray-600 transition-colors">
+                ← Kembali
+              </button>
+            </div>
+
+            <h2 class="text-3xl font-bold mb-6 text-green-700">Input Hadits</h2>
+            
+            ${santri.length === 0 ? `
+              <div class="bg-white rounded-lg shadow-lg p-6">
+                <p class="text-center py-8 text-gray-500">Belum ada santri. Silakan tambahkan santri terlebih dahulu.</p>
+              </div>
+            ` : `
+              <div class="bg-white rounded-lg shadow-lg p-6 mb-6">
+                <h3 class="text-xl font-semibold mb-4 text-gray-800">Tambah Hafalan Hadits</h3>
+                <form id="formHadits" onsubmit="handleAddHadits(event)">
+                  <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+                    <div>
+                      <label for="tanggal_hadits" class="block text-sm font-medium mb-2 text-gray-700">Tanggal (Otomatis)</label>
+                      <input type="date" id="tanggal_hadits" name="tanggal" value="${today}" required readonly
+                        class="w-full px-4 py-2 border border-gray-300 rounded-lg bg-gray-100">
+                    </div>
+                    <div>
+                      <label for="santri_id_hadits" class="block text-sm font-medium mb-2 text-gray-700">Nama Santri</label>
+                      <select id="santri_id_hadits" name="santri_id" required
+                        class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500">
+                        <option value="">-- Pilih Santri --</option>
+                        ${santri.map(s => `<option value="${s.id}">${s.nama_santri}</option>`).join('')}
+                      </select>
+                    </div>
+                    <div>
+                      <label for="hadits_ke" class="block text-sm font-medium mb-2 text-gray-700">Hadits Ke</label>
+                      <input type="number" id="hadits_ke" name="hadits_ke" required min="1"
+                        class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500">
+                    </div>
+                    <div>
+                      <label for="nilai_hadits" class="block text-sm font-medium mb-2 text-gray-700">Nilai</label>
+                      <select id="nilai_hadits" name="nilai" required
+                        class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500">
+                        <option value="">-- Pilih Nilai --</option>
+                        <option value="Mumtaz">Mumtaz</option>
+                        <option value="Jayyid Zidan">Jayyid Zidan</option>
+                        <option value="Jayyid">Jayyid</option>
+                        <option value="Makbul">Makbul</option>
+                      </select>
+                    </div>
+                  </div>
+                  <button type="submit" 
+                    class="px-6 py-2 bg-green-600 rounded-lg text-white font-medium hover:bg-green-700 transition-colors disabled:opacity-50"
+                    ${loadingStates.addHadits ? 'disabled' : ''}>
+                    Simpan Hafalan Hadits
+                    ${loadingStates.addHadits ? '<span class="loading-spinner"></span>' : ''}
+                  </button>
+                </form>
+              </div>
+
+              <div class="bg-white rounded-lg shadow-lg p-6">
+                <h3 class="text-xl font-semibold mb-4 text-gray-800">Daftar Hafalan Hadits</h3>
+                ${hadits.length === 0 ? `
+                  <p class="text-center py-8 text-gray-500">Belum ada data hadits</p>
+                ` : `
+                  <div class="overflow-x-auto">
+                    <table class="w-full text-sm">
+                      <thead>
+                        <tr class="border-b-2 border-gray-300">
+                          <th class="text-left py-3 px-2 text-gray-700">Tanggal</th>
+                          <th class="text-left py-3 px-2 text-gray-700">Santri</th>
+                          <th class="text-left py-3 px-2 text-gray-700">Hadits Ke</th>
+                          <th class="text-left py-3 px-2 text-gray-700">Nilai</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        ${hadits.map(h => {
+                          const santriData = santri.find(s => s.id === h.santri_id);
+                          return `
+                            <tr class="border-b border-gray-200">
+                              <td class="py-3 px-2 text-gray-800">${new Date(h.tanggal).toLocaleDateString('id-ID')}</td>
+                              <td class="py-3 px-2 text-gray-800">${santriData ? santriData.nama_santri : '-'}</td>
+                              <td class="py-3 px-2 text-gray-800">${h.hadits_ke}</td>
+                              <td class="py-3 px-2 text-gray-800">${h.nilai}</td>
+                            </tr>
+                          `;
+                        }).join('')}
+                      </tbody>
+                    </table>
+                  </div>
+                `}
+              </div>
+            `}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderMutabaah() {
+      const santri = getSantri(selectedPembimbing);
+      const mutabaah = allData.filter(item => item.type === 'mutabaah' && item.pembimbing_id === selectedPembimbing);
+      const today = new Date().toISOString().split('T')[0];
+
+      const aktivitasOptions = [
+        'Sholat Subuh', 'Sholat Dzuhur', 'Sholat Ashar', 'Sholat Magrib', 'Sholat Isya',
+        'Sholat Dhuha', 'Qiyamul Lail', 'Rawatib', 'Dzikir Pagi dan Petang', 'Hafalan Hadits'
+      ];
+
+      return `
+        <div class="p-6 bg-green-50">
+          <div class="max-w-5xl mx-auto">
+            <div class="mb-6">
+              <button onclick="navigateTo('pembimbing')"
+                class="px-4 py-2 bg-gray-500 text-white rounded-lg hover:bg-gray-600 transition-colors">
+                ← Kembali
+              </button>
+            </div>
+
+            <h2 class="text-3xl font-bold mb-6 text-green-700">Mutaba'ah Yaumiya</h2>
+            
+            ${santri.length === 0 ? `
+              <div class="bg-white rounded-lg shadow-lg p-6">
+                <p class="text-center py-8 text-gray-500">Belum ada santri. Silakan tambahkan santri terlebih dahulu.</p>
+              </div>
+            ` : `
+              <div class="bg-white rounded-lg shadow-lg p-6 mb-6">
+                <h3 class="text-xl font-semibold mb-4 text-gray-800">Tambah Mutaba'ah Yaumiya</h3>
+                <form id="formMutabaah" onsubmit="handleAddMutabaah(event)">
+                  <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+                    <div>
+                      <label for="tanggal_mutabaah" class="block text-sm font-medium mb-2 text-gray-700">Tanggal (Otomatis)</label>
+                      <input type="date" id="tanggal_mutabaah" name="tanggal" value="${today}" required readonly
+                        class="w-full px-4 py-2 border border-gray-300 rounded-lg bg-gray-100">
+                    </div>
+                    <div>
+                      <label for="santri_id_mutabaah" class="block text-sm font-medium mb-2 text-gray-700">Nama Santri</label>
+                      <select id="santri_id_mutabaah" name="santri_id" required
+                        class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500">
+                        <option value="">-- Pilih Santri --</option>
+                        ${santri.map(s => `<option value="${s.id}">${s.nama_santri}</option>`).join('')}
+                      </select>
+                    </div>
+                  </div>
+                  
+                  <div class="mb-4">
+                    <label class="block text-sm font-medium mb-2 text-gray-700">Aktivitas Harian</label>
+                    <div class="grid grid-cols-2 md:grid-cols-3 gap-2">
+                      ${aktivitasOptions.map(aktivitas => `
+                        <label class="flex items-center space-x-2">
+                          <input type="checkbox" name="aktivitas" value="${aktivitas}"
+                            class="w-4 h-4 text-green-600 border-gray-300 rounded focus:ring-green-500">
+                          <span class="text-sm text-gray-700">${aktivitas}</span>
+                        </label>
+                      `).join('')}
+                    </div>
+                  </div>
+
+                  <div class="mb-4">
+                    <label for="nilai_mutabaah" class="block text-sm font-medium mb-2 text-gray-700">Nilai</label>
+                    <select id="nilai_mutabaah" name="nilai" required
+                      class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500">
+                      <option value="">-- Pilih Nilai --</option>
+                      <option value="9-10 (A)">9-10 (A)</option>
+                      <option value="6-8 (B)">6-8 (B)</option>
+                      <option value="3-5 (C)">3-5 (C)</option>
+                      <option value="0-2 (D)">0-2 (D)</option>
+                    </select>
+                  </div>
+
+                  <button type="submit" 
+                    class="px-6 py-2 bg-green-600 rounded-lg text-white font-medium hover:bg-green-700 transition-colors disabled:opacity-50"
+                    ${loadingStates.addMutabaah ? 'disabled' : ''}>
+                    Simpan Mutaba'ah
+                    ${loadingStates.addMutabaah ? '<span class="loading-spinner"></span>' : ''}
+                  </button>
+                </form>
+              </div>
+
+              <div class="bg-white rounded-lg shadow-lg p-6">
+                <h3 class="text-xl font-semibold mb-4 text-gray-800">Daftar Mutaba'ah Yaumiya</h3>
+                ${mutabaah.length === 0 ? `
+                  <p class="text-center py-8 text-gray-500">Belum ada data mutaba'ah</p>
+                ` : `
+                  <div class="overflow-x-auto">
+                    <table class="w-full text-sm">
+                      <thead>
+                        <tr class="border-b-2 border-gray-300">
+                          <th class="text-left py-3 px-2 text-gray-700">Tanggal</th>
+                          <th class="text-left py-3 px-2 text-gray-700">Santri</th>
+                          <th class="text-left py-3 px-2 text-gray-700">Aktivitas</th>
+                          <th class="text-left py-3 px-2 text-gray-700">Nilai</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        ${mutabaah.map(m => {
+                          const santriData = santri.find(s => s.id === m.santri_id);
+                          return `
+                            <tr class="border-b border-gray-200">
+                              <td class="py-3 px-2 text-gray-800">${new Date(m.tanggal).toLocaleDateString('id-ID')}</td>
+                              <td class="py-3 px-2 text-gray-800">${santriData ? santriData.nama_santri : '-'}</td>
+                              <td class="py-3 px-2 text-gray-800 text-xs">${m.aktivitas.split(',').join(', ')}</td>
+                              <td class="py-3 px-2 text-gray-800">${m.nilai}</td>
+                            </tr>
+                          `;
+                        }).join('')}
+                      </tbody>
+                    </table>
+                  </div>
+                `}
+              </div>
+            `}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderAbsensi() {
+      const santri = getSantri(selectedPembimbing);
+      const absensi = allData.filter(item => item.type === 'absensi' && item.pembimbing_id === selectedPembimbing);
+      const sesi = getSesi();
+      const today = new Date().toISOString().split('T')[0];
+
+      return `
+        <div class="p-6 bg-green-50">
+          <div class="max-w-4xl mx-auto">
+            <div class="mb-6">
+              <button onclick="navigateTo('pembimbing')"
+                class="px-4 py-2 bg-gray-500 text-white rounded-lg hover:bg-gray-600 transition-colors">
+                ← Kembali
+              </button>
+            </div>
+
+            <h2 class="text-3xl font-bold mb-6 text-green-700">Input Absensi</h2>
+            
+            ${santri.length === 0 ? `
+              <div class="bg-white rounded-lg shadow-lg p-6">
+                <p class="text-center py-8 text-gray-500">Belum ada santri. Silakan tambahkan santri terlebih dahulu.</p>
+              </div>
+            ` : `
+              <div class="bg-white rounded-lg shadow-lg p-6 mb-6">
+                <h3 class="text-xl font-semibold mb-4 text-gray-800">Tambah Absensi</h3>
+                <form id="formAbsensi" onsubmit="handleAddAbsensi(event)">
+                  <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+                    <div>
+                      <label for="tanggal_absensi" class="block text-sm font-medium mb-2 text-gray-700">Tanggal (Otomatis)</label>
+                      <input type="date" id="tanggal_absensi" name="tanggal" value="${today}" required readonly
+                        class="w-full px-4 py-2 border border-gray-300 rounded-lg bg-gray-100">
+                    </div>
+                    <div>
+                      <label for="sesi_absensi" class="block text-sm font-medium mb-2 text-gray-700">Sesi</label>
+                      <select id="sesi_absensi" name="sesi" required
+                        class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500">
+                        <option value="">-- Pilih Sesi --</option>
+                        <option value="Subuh Pukul 10.00-20.00">Subuh Pukul 10.00-20.00</option>
+                        ${sesi.map(s => `<option value="${s.nama_sesi} (${s.jam_mulai} - ${s.jam_selesai})">${s.nama_sesi} (${s.jam_mulai} - ${s.jam_selesai})</option>`).join('')}
+                      </select>
+                    </div>
+                    <div class="md:col-span-2">
+                      <label for="santri_id_absensi" class="block text-sm font-medium mb-2 text-gray-700">Nama Santri</label>
+                      <select id="santri_id_absensi" name="santri_id" required
+                        class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500">
+                        <option value="">-- Pilih Santri --</option>
+                        ${santri.map(s => `<option value="${s.id}">${s.nama_santri}</option>`).join('')}
+                      </select>
+                    </div>
+                  </div>
+
+                  <div class="mb-4">
+                    <label class="block text-sm font-medium mb-2 text-gray-700">Keterangan</label>
+                    <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+                      ${['Hadir', 'Sakit', 'Izin', 'Alpa'].map(ket => `
+                        <label class="flex items-center space-x-2 cursor-pointer">
+                          <input type="checkbox" name="keterangan" value="${ket}" onclick="handleKeteranganCheckbox(this)"
+                            class="w-4 h-4 text-green-600 border-gray-300 rounded focus:ring-green-500">
+                          <span class="text-sm text-gray-700">${ket}</span>
+                        </label>
+                      `).join('')}
+                    </div>
+                  </div>
+
+                  <button type="submit" 
+                    class="px-6 py-2 bg-green-600 rounded-lg text-white font-medium hover:bg-green-700 transition-colors disabled:opacity-50"
+                    ${loadingStates.addAbsensi ? 'disabled' : ''}>
+                    Simpan Absensi
+                    ${loadingStates.addAbsensi ? '<span class="loading-spinner"></span>' : ''}
+                  </button>
+                </form>
+              </div>
+
+              <div class="bg-white rounded-lg shadow-lg p-6">
+                <h3 class="text-xl font-semibold mb-4 text-gray-800">Daftar Absensi</h3>
+                ${absensi.length === 0 ? `
+                  <p class="text-center py-8 text-gray-500">Belum ada data absensi</p>
+                ` : `
+                  <div class="overflow-x-auto">
+                    <table class="w-full text-sm">
+                      <thead>
+                        <tr class="border-b-2 border-gray-300">
+                          <th class="text-left py-3 px-2 text-gray-700">Tanggal</th>
+                          <th class="text-left py-3 px-2 text-gray-700">Sesi</th>
+                          <th class="text-left py-3 px-2 text-gray-700">Santri</th>
+                          <th class="text-left py-3 px-2 text-gray-700">Keterangan</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        ${absensi.map(a => {
+                          const santriData = santri.find(s => s.id === a.santri_id);
+                          return `
+                            <tr class="border-b border-gray-200">
+                              <td class="py-3 px-2 text-gray-800">${new Date(a.tanggal).toLocaleDateString('id-ID')}</td>
+                              <td class="py-3 px-2 text-gray-800">${a.sesi}</td>
+                              <td class="py-3 px-2 text-gray-800">${santriData ? santriData.nama_santri : '-'}</td>
+                              <td class="py-3 px-2">
+                                <span class="px-2 py-1 rounded text-xs ${
+                                  a.keterangan === 'Hadir' ? 'bg-green-100 text-green-800' :
+                                  a.keterangan === 'Sakit' ? 'bg-yellow-100 text-yellow-800' :
+                                  a.keterangan === 'Izin' ? 'bg-blue-100 text-blue-800' :
+                                  'bg-red-100 text-red-800'
+                                }">${a.keterangan}</span>
+                              </td>
+                            </tr>
+                          `;
+                        }).join('')}
+                      </tbody>
+                    </table>
+                  </div>
+                `}
+              </div>
+            `}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderTasmi() {
+      const santri = getSantri(selectedPembimbing);
+      const tasmi = allData.filter(item => item.type === 'tasmi' && item.pembimbing_id === selectedPembimbing);
+      const today = new Date().toISOString().split('T')[0];
+
+      return `
+        <div class="p-6 bg-green-50">
+          <div class="max-w-4xl mx-auto">
+            <div class="mb-6">
+              <button onclick="navigateTo('pembimbing')"
+                class="px-4 py-2 bg-gray-500 text-white rounded-lg hover:bg-gray-600 transition-colors">
+                ← Kembali
+              </button>
+            </div>
+
+            <h2 class="text-3xl font-bold mb-6 text-green-700">Input Tasmi'</h2>
+            
+            ${santri.length === 0 ? `
+              <div class="bg-white rounded-lg shadow-lg p-6">
+                <p class="text-center py-8 text-gray-500">Belum ada santri. Silakan tambahkan santri terlebih dahulu.</p>
+              </div>
+            ` : `
+              <div class="bg-white rounded-lg shadow-lg p-6 mb-6">
+                <h3 class="text-xl font-semibold mb-4 text-gray-800">Tambah Tasmi'</h3>
+                <form id="formTasmi" onsubmit="handleAddTasmi(event)">
+                  <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+                    <div>
+                      <label for="tanggal_tasmi" class="block text-sm font-medium mb-2 text-gray-700">Tanggal (Otomatis)</label>
+                      <input type="date" id="tanggal_tasmi" name="tanggal" value="${today}" required readonly
+                        class="w-full px-4 py-2 border border-gray-300 rounded-lg bg-gray-100">
+                    </div>
+                    <div>
+                      <label for="santri_id_tasmi" class="block text-sm font-medium mb-2 text-gray-700">Nama Santri</label>
+                      <select id="santri_id_tasmi" name="santri_id" required
+                        class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500">
+                        <option value="">-- Pilih Santri --</option>
+                        ${santri.map(s => `<option value="${s.id}">${s.nama_santri}</option>`).join('')}
+                      </select>
+                    </div>
+                    <div>
+                      <label for="juz_tasmi" class="block text-sm font-medium mb-2 text-gray-700">Juz yang Ditasmi'</label>
+                      <select id="juz_tasmi" name="juz" required
+                        class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500">
+                        <option value="">-- Pilih Juz --</option>
+                        ${Array.from({length: 30}, (_, i) => i + 1).map(juz => `
+                          <option value="Juz ${juz}">Juz ${juz}</option>
+                        `).join('')}
+                      </select>
+                    </div>
+                    <div>
+                      <label for="halaman_tasmi" class="block text-sm font-medium mb-2 text-gray-700">Halaman</label>
+                      <input type="number" id="halaman_tasmi" name="halaman" required
+                        class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500">
+                    </div>
+                    <div>
+                      <label for="nilai_tasmi" class="block text-sm font-medium mb-2 text-gray-700">Nilai</label>
+                      <select id="nilai_tasmi" name="nilai" required
+                        class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500">
+                        <option value="">-- Pilih Nilai --</option>
+                        <option value="Mumtaz">Mumtaz</option>
+                        <option value="Jayyid Zidan">Jayyid Zidan</option>
+                        <option value="Jayyid">Jayyid</option>
+                        <option value="Makbul">Makbul</option>
+                      </select>
+                    </div>
+                  </div>
+                  <button type="submit" 
+                    class="px-6 py-2 bg-green-600 rounded-lg text-white font-medium hover:bg-green-700 transition-colors disabled:opacity-50"
+                    ${loadingStates.addTasmi ? 'disabled' : ''}>
+                    Simpan Tasmi'
+                    ${loadingStates.addTasmi ? '<span class="loading-spinner"></span>' : ''}
+                  </button>
+                </form>
+              </div>
+
+              <div class="bg-white rounded-lg shadow-lg p-6">
+                <h3 class="text-xl font-semibold mb-4 text-gray-800">Daftar Tasmi'</h3>
+                ${tasmi.length === 0 ? `
+                  <p class="text-center py-8 text-gray-500">Belum ada data tasmi'</p>
+                ` : `
+                  <div class="overflow-x-auto">
+                    <table class="w-full text-sm">
+                      <thead>
+                        <tr class="border-b-2 border-gray-300">
+                          <th class="text-left py-3 px-2 text-gray-700">Tanggal</th>
+                          <th class="text-left py-3 px-2 text-gray-700">Santri</th>
+                          <th class="text-left py-3 px-2 text-gray-700">Juz</th>
+                          <th class="text-left py-3 px-2 text-gray-700">Halaman</th>
+                          <th class="text-left py-3 px-2 text-gray-700">Nilai</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        ${tasmi.map(t => {
+                          const santriData = santri.find(s => s.id === t.santri_id);
+                          return `
+                            <tr class="border-b border-gray-200">
+                              <td class="py-3 px-2 text-gray-800">${new Date(t.tanggal).toLocaleDateString('id-ID')}</td>
+                              <td class="py-3 px-2 text-gray-800">${santriData ? santriData.nama_santri : '-'}</td>
+                              <td class="py-3 px-2 text-gray-800">${t.juz}</td>
+                              <td class="py-3 px-2 text-gray-800">${t.halaman}</td>
+                              <td class="py-3 px-2 text-gray-800">${t.nilai}</td>
+                            </tr>
+                          `;
+                        }).join('')}
+                      </tbody>
+                    </table>
+                  </div>
+                `}
+              </div>
+            `}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderLaporanPekan() {
+      const santri = getSantri(selectedPembimbing);
+      const today = new Date();
+      const weekAgo = new Date(today.getTime() - 7 * 24 * 60 * 60 * 1000);
+      
+      return `
+        <div class="p-6 bg-green-50">
+          <div class="max-w-4xl mx-auto">
+            <div class="mb-6">
+              <button onclick="navigateTo('pembimbing')"
+                class="px-4 py-2 bg-gray-500 text-white rounded-lg hover:bg-gray-600 transition-colors">
+                ← Kembali
+              </button>
+            </div>
+
+            <h2 class="text-3xl font-bold mb-6 text-green-700">Laporan Pekan</h2>
+            
+            <div class="bg-white rounded-lg shadow-lg p-6">
+              <h3 class="text-xl font-semibold mb-4 text-gray-800">Generate Laporan Mingguan</h3>
+              <form id="formLaporanPekan" onsubmit="handleGenerateLaporanPekan(event)">
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
+                  <div>
+                    <label for="santri_laporan_pekan" class="block text-sm font-medium mb-2 text-gray-700">Pilih Santri</label>
+                    <select id="santri_laporan_pekan" name="santri_id" required
+                      class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500">
+                      <option value="">-- Pilih Santri --</option>
+                      ${santri.map(s => `<option value="${s.id}">${s.nama_santri}</option>`).join('')}
+                    </select>
+                  </div>
+                  <div>
+                    <label for="tanggal_mulai_pekan" class="block text-sm font-medium mb-2 text-gray-700">Tanggal Mulai</label>
+                    <input type="date" id="tanggal_mulai_pekan" name="tanggal_mulai" value="${weekAgo.toISOString().split('T')[0]}" required
+                      class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500">
+                  </div>
+                  <div>
+                    <label for="tanggal_selesai_pekan" class="block text-sm font-medium mb-2 text-gray-700">Tanggal Selesai</label>
+                    <input type="date" id="tanggal_selesai_pekan" name="tanggal_selesai" value="${today.toISOString().split('T')[0]}" required
+                      class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500">
+                  </div>
+                </div>
+                <button type="submit" 
+                  class="px-6 py-2 bg-green-600 rounded-lg text-white font-medium hover:bg-green-700 transition-colors">
+                  Tampilkan Laporan
+                </button>
+              </form>
+              <div id="laporanPekanContent" class="mt-6"></div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderLaporanBulanan() {
+      const santri = getSantri(selectedPembimbing);
+      const bulanList = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+      
+      return `
+        <div class="p-6 bg-green-50">
+          <div class="max-w-4xl mx-auto">
+            <div class="mb-6">
+              <button onclick="navigateTo('pembimbing')"
+                class="px-4 py-2 bg-gray-500 text-white rounded-lg hover:bg-gray-600 transition-colors">
+                ← Kembali
+              </button>
+            </div>
+
+            <h2 class="text-3xl font-bold mb-6 text-green-700">Laporan Bulanan</h2>
+            
+            <div class="bg-white rounded-lg shadow-lg p-6">
+              <h3 class="text-xl font-semibold mb-4 text-gray-800">Generate Laporan Bulanan</h3>
+              <form id="formLaporanBulanan" onsubmit="handleGenerateLaporanBulanan(event)">
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
+                  <div>
+                    <label for="santri_laporan_bulanan" class="block text-sm font-medium mb-2 text-gray-700">Pilih Santri</label>
+                    <select id="santri_laporan_bulanan" name="santri_id" required
+                      class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500">
+                      <option value="">-- Pilih Santri --</option>
+                      ${santri.map(s => `<option value="${s.id}">${s.nama_santri}</option>`).join('')}
+                    </select>
+                  </div>
+                  <div>
+                    <label for="bulan_laporan" class="block text-sm font-medium mb-2 text-gray-700">Bulan</label>
+                    <select id="bulan_laporan" name="bulan" required
+                      class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500">
+                      <option value="">-- Pilih Bulan --</option>
+                      ${bulanList.map((bulan, idx) => `<option value="${idx + 1}">${bulan}</option>`).join('')}
+                    </select>
+                  </div>
+                  <div>
+                    <label for="tahun_laporan" class="block text-sm font-medium mb-2 text-gray-700">Tahun</label>
+                    <select id="tahun_laporan" name="tahun" required
+                      class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500">
+                      <option value="">-- Pilih Tahun --</option>
+                      ${Array.from({length: 25}, (_, i) => 2026 + i).map(year => `
+                        <option value="${year}">${year}</option>
+                      `).join('')}
+                    </select>
+                  </div>
+                </div>
+                <button type="submit" 
+                  class="px-6 py-2 bg-green-600 rounded-lg text-white font-medium hover:bg-green-700 transition-colors">
+                  Tampilkan Laporan
+                </button>
+              </form>
+              <div id="laporanBulananContent" class="mt-6"></div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderRaport() {
+      const santri = getSantri(selectedPembimbing);
+      
+      return `
+        <div class="p-6 bg-green-50">
+          <div class="max-w-4xl mx-auto">
+            <div class="mb-6">
+              <button onclick="navigateTo('pembimbing')"
+                class="px-4 py-2 bg-gray-500 text-white rounded-lg hover:bg-gray-600 transition-colors">
+                ← Kembali
+              </button>
+            </div>
+
+            <h2 class="text-3xl font-bold mb-6 text-green-700">Raport Semester</h2>
+            
+            <div class="bg-white rounded-lg shadow-lg p-6">
+              <h3 class="text-xl font-semibold mb-4 text-gray-800">Generate Raport Semester</h3>
+              <form id="formRaport" onsubmit="handleGenerateRaport(event)">
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
+                  <div>
+                    <label for="santri_raport" class="block text-sm font-medium mb-2 text-gray-700">Pilih Santri</label>
+                    <select id="santri_raport" name="santri_id" required
+                      class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500">
+                      <option value="">-- Pilih Santri --</option>
+                      ${santri.map(s => `<option value="${s.id}">${s.nama_santri}</option>`).join('')}
+                    </select>
+                  </div>
+                  <div>
+                    <label for="semester_raport" class="block text-sm font-medium mb-2 text-gray-700">Semester</label>
+                    <select id="semester_raport" name="semester" required
+                      class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500">
+                      <option value="">-- Pilih Semester --</option>
+                      <option value="Semester 1">Semester 1</option>
+                      <option value="Semester 2">Semester 2</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label for="tahun_ajaran_raport" class="block text-sm font-medium mb-2 text-gray-700">Tahun Ajaran</label>
+                    <select id="tahun_ajaran_raport" name="tahun_ajaran" required
+                      class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500">
+                      <option value="">-- Pilih Tahun Ajaran --</option>
+                      ${Array.from({length: 25}, (_, i) => 2026 + i).map(year => `
+                        <option value="${year}/${year+1}">${year}/${year+1}</option>
+                      `).join('')}
+                    </select>
+                  </div>
+                </div>
+                <button type="submit" 
+                  class="px-6 py-2 bg-green-600 rounded-lg text-white font-medium hover:bg-green-700 transition-colors">
+                  Tampilkan Raport
+                </button>
+              </form>
+              <div id="raportContent" class="mt-6"></div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function render() {
+      const app = document.getElementById('app');
+      
+      let content = '';
+      
+      if (currentView === 'dashboard') {
+        content = renderDashboard();
+      } else if (currentView === 'kelola-pembimbing') {
+        content = renderKelolaPembimbing();
+      } else if (currentView === 'pembimbing') {
+        content = renderPembimbingMenu();
+      } else if (currentView === 'kelola-santri') {
+        content = renderKelolaSantri();
+      } else if (currentView === 'tahun-ajaran') {
+        content = renderTahunAjaran();
+      } else if (currentView === 'kelola-sesi') {
+        content = renderKelolaSesi();
+      } else if (currentView === 'input-hafalan') {
+        content = renderInputHafalan();
+      } else if (currentView === 'input-tahsin') {
+        content = renderInputTahsin();
+      } else if (currentView === 'input-murojaah') {
+        content = renderInputMurojaah();
+      } else if (currentView === 'input-hadits') {
+        content = renderInputHadits();
+      } else if (currentView === 'mutabaah') {
+        content = renderMutabaah();
+      } else if (currentView === 'absensi') {
+        content = renderAbsensi();
+      } else if (currentView === 'tasmi') {
+        content = renderTasmi();
+      } else if (currentView === 'laporan-pekan') {
+        content = renderLaporanPekan();
+      } else if (currentView === 'laporan-bulanan') {
+        content = renderLaporanBulanan();
+      } else if (currentView === 'raport') {
+        content = renderRaport();
+      }
+
+      app.innerHTML = `
+        <div class="w-full h-full overflow-auto bg-green-50">
+          <div class="w-full bg-green-600 text-white">
+            <div class="max-w-7xl mx-auto px-6 py-4">
+              <p class="text-sm font-medium mb-1">SISTEM MONITORING HAFALAN SANTRI</p>
+              <h1 class="text-2xl font-bold">Rumah Belajar Alhamdy Cirebon</h1>
+            </div>
+          </div>
+
+          <div class="w-full bg-white border-b-2 border-gray-300">
+            <div class="max-w-7xl mx-auto px-6">
+              <nav class="flex flex-wrap gap-1">
+                ${[
+                  { id: 'dashboard', label: 'Dashboard' },
+                  { id: 'kelola-pembimbing', label: 'Kelola Pembimbing' },
+                  { id: 'pembimbing', label: 'Menu Pembimbing' },
+                  { id: 'kelola-sesi', label: 'Kelola Sesi' }
+                ].map(nav => `
+                  <button onclick="navigateTo('${nav.id}')"
+                    class="px-4 py-3 font-medium transition-colors hover:bg-green-50"
+                    style="color: ${currentView === nav.id ? '#16a34a' : '#374151'}; border-bottom: 3px solid ${currentView === nav.id ? '#16a34a' : 'transparent'};">
+                    ${nav.label}
+                  </button>
+                `).join('')}
+              </nav>
+            </div>
+          </div>
+
+          ${content}
+        </div>
+      `;
+    }
+
+    window.navigateTo = function(view) {
+      currentView = view;
+      render();
+    };
+
+    window.selectPembimbing = function(id) {
+      selectedPembimbing = id;
+      render();
+    };
+
+    window.unselectPembimbing = function() {
+      selectedPembimbing = null;
+      render();
+    };
+
+    window.setTahunAjaran = function(tahun) {
+      selectedTahunAjaran = tahun;
+      render();
+    };
+
+    window.handleAddPembimbing = handleAddPembimbing;
+    window.handleAddSantri = handleAddSantri;
+    window.handleAddTahunAjaran = handleAddTahunAjaran;
+    window.handleAddSesi = handleAddSesi;
+    window.handleAddHafalan = handleAddHafalan;
+    window.handleAddTahsin = handleAddTahsin;
+    window.handleAddMurojaah = handleAddMurojaah;
+    window.handleAddHadits = handleAddHadits;
+
+    function handleGenerateLaporanPekan(e) {
+      e.preventDefault();
+      const formData = new FormData(e.target);
+      const santriId = formData.get('santri_id');
+      const tanggalMulai = formData.get('tanggal_mulai');
+      const tanggalSelesai = formData.get('tanggal_selesai');
+      
+      const santri = getSantri(selectedPembimbing).find(s => s.id === santriId);
+      if (!santri) return;
+      
+      const hafalan = allData.filter(item => 
+        item.type === 'hafalan' && 
+        item.santri_id === santriId &&
+        item.tanggal >= tanggalMulai &&
+        item.tanggal <= tanggalSelesai
+      );
+      
+      const content = document.getElementById('laporanPekanContent');
+      content.innerHTML = `
+        <div class="border-t-2 border-gray-300 pt-6">
+          <div class="text-center mb-6">
+            <h4 class="text-2xl font-bold text-green-700 mb-2">LAPORAN PERKEMBANGAN MINGGUAN</h4>
+            <p class="text-gray-600">Rumah Belajar Alhamdy Cirebon</p>
+            <p class="text-sm text-gray-500">Periode: ${new Date(tanggalMulai).toLocaleDateString('id-ID')} - ${new Date(tanggalSelesai).toLocaleDateString('id-ID')}</p>
+          </div>
+          
+          <div class="mb-4 p-4 bg-gray-50 rounded">
+            <p><strong>Nama Santri:</strong> ${santri.nama_santri}</p>
+            <p><strong>NIS:</strong> ${santri.nis}</p>
+            <p><strong>Kelas:</strong> ${santri.kelas}</p>
+          </div>
+          
+          <h5 class="font-semibold mb-2">Hafalan:</h5>
+          ${hafalan.length === 0 ? `<p class="text-gray-500 mb-4">Tidak ada data hafalan</p>` : `
+            <table class="w-full text-sm mb-4 border">
+              <thead class="bg-green-100">
+                <tr>
+                  <th class="border px-2 py-2">Tanggal</th>
+                  <th class="border px-2 py-2">Juz</th>
+                  <th class="border px-2 py-2">Halaman</th>
+                  <th class="border px-2 py-2">Nilai</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${hafalan.map(h => `
+                  <tr>
+                    <td class="border px-2 py-2">${new Date(h.tanggal).toLocaleDateString('id-ID')}</td>
+                    <td class="border px-2 py-2">${h.juz}</td>
+                    <td class="border px-2 py-2">${h.halaman}</td>
+                    <td class="border px-2 py-2">${h.nilai}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          `}
+          
+          <button onclick="window.print()" class="px-4 py-2 bg-green-600 text-white rounded hover:bg-green-700 mt-4">
+            🖨️ Print Laporan
+          </button>
+        </div>
+      `;
+    }
+
+    function handleGenerateLaporanBulanan(e) {
+      e.preventDefault();
+      const formData = new FormData(e.target);
+      const santriId = formData.get('santri_id');
+      const bulan = parseInt(formData.get('bulan'));
+      const tahun = parseInt(formData.get('tahun'));
+      
+      const santri = getSantri(selectedPembimbing).find(s => s.id === santriId);
+      if (!santri) return;
+      
+      const bulanList = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+      
+      const hafalan = allData.filter(item => {
+        if (item.type !== 'hafalan' || item.santri_id !== santriId) return false;
+        const itemDate = new Date(item.tanggal);
+        return itemDate.getMonth() + 1 === bulan && itemDate.getFullYear() === tahun;
+      });
+      
+      const content = document.getElementById('laporanBulananContent');
+      content.innerHTML = `
+        <div class="border-t-2 border-gray-300 pt-6">
+          <div class="text-center mb-6">
+            <h4 class="text-2xl font-bold text-green-700 mb-2">LAPORAN BULANAN</h4>
+            <p class="text-gray-600">Rumah Belajar Alhamdy Cirebon</p>
+            <p class="text-sm text-gray-500">Bulan: ${bulanList[bulan-1]} ${tahun}</p>
+          </div>
+          
+          <div class="mb-4 p-4 bg-gray-50 rounded">
+            <p><strong>Nama Santri:</strong> ${santri.nama_santri}</p>
+            <p><strong>NIS:</strong> ${santri.nis}</p>
+            <p><strong>Kelas:</strong> ${santri.kelas}</p>
+          </div>
+          
+          <h5 class="font-semibold mb-2">Hafalan:</h5>
+          ${hafalan.length === 0 ? `<p class="text-gray-500 mb-4">Tidak ada data hafalan</p>` : `
+            <table class="w-full text-sm mb-4 border">
+              <thead class="bg-green-100">
+                <tr>
+                  <th class="border px-2 py-2">Tanggal</th>
+                  <th class="border px-2 py-2">Juz</th>
+                  <th class="border px-2 py-2">Halaman</th>
+                  <th class="border px-2 py-2">Nilai</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${hafalan.map(h => `
+                  <tr>
+                    <td class="border px-2 py-2">${new Date(h.tanggal).toLocaleDateString('id-ID')}</td>
+                    <td class="border px-2 py-2">${h.juz}</td>
+                    <td class="border px-2 py-2">${h.halaman}</td>
+                    <td class="border px-2 py-2">${h.nilai}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          `}
+          
+          <button onclick="window.print()" class="px-4 py-2 bg-green-600 text-white rounded hover:bg-green-700 mt-4">
+            🖨️ Print Laporan
+          </button>
+        </div>
+      `;
+    }
+
+    function handleGenerateRaport(e) {
+      e.preventDefault();
+      const formData = new FormData(e.target);
+      const santriId = formData.get('santri_id');
+      const semester = formData.get('semester');
+      const tahunAjaran = formData.get('tahun_ajaran');
+      
+      const santri = getSantri(selectedPembimbing).find(s => s.id === santriId);
+      if (!santri) return;
+      
+      const content = document.getElementById('raportContent');
+      content.innerHTML = `
+        <div class="border-t-2 border-gray-300 pt-6">
+          <div class="text-center mb-6">
+            <h4 class="text-2xl font-bold text-green-700 mb-2">RAPORT SEMESTER</h4>
+            <p class="text-gray-600">Rumah Belajar Alhamdy Cirebon</p>
+            <p class="text-sm text-gray-500">${semester} - Tahun Ajaran ${tahunAjaran}</p>
+          </div>
+          
+          <div class="mb-4 p-4 bg-gray-50 rounded">
+            <p><strong>Nama Santri:</strong> ${santri.nama_santri}</p>
+            <p><strong>NIS:</strong> ${santri.nis}</p>
+            <p><strong>Kelas:</strong> ${santri.kelas}</p>
+            <p><strong>Nama Orang Tua:</strong> ${santri.nama_orangtua}</p>
+          </div>
+          
+          <table class="w-full mb-4 border">
+            <thead class="bg-green-100">
+              <tr>
+                <th class="border px-2 py-2">Aspek Penilaian</th>
+                <th class="border px-2 py-2">Capaian</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="border px-2 py-2">Total Hafalan</td>
+                <td class="border px-2 py-2">${santri.total_hafalan_juz} Juz (${santri.total_hafalan_halaman} Halaman)</td>
+              </tr>
+              <tr>
+                <td class="border px-2 py-2">Total Hafalan Hadits</td>
+                <td class="border px-2 py-2">${santri.total_hadits} Hadits</td>
+              </tr>
+            </tbody>
+          </table>
+          
+          <div class="mt-6 p-4 bg-yellow-50 rounded">
+            <p class="text-sm"><strong>Catatan:</strong></p>
+            <p class="text-sm">Terus semangat dalam menghafal Al-Qur'an. Semoga menjadi generasi Qur'ani yang bermanfaat.</p>
+          </div>
+          
+          <button onclick="window.print()" class="px-4 py-2 bg-green-600 text-white rounded hover:bg-green-700 mt-4">
+            🖨️ Print Raport
+          </button>
+        </div>
+      `;
+    }
+
+    window.handleAddMutabaah = handleAddMutabaah;
+    window.handleAddAbsensi = handleAddAbsensi;
+    window.handleAddTasmi = handleAddTasmi;
+    window.handleGenerateLaporanPekan = handleGenerateLaporanPekan;
+    window.handleGenerateLaporanBulanan = handleGenerateLaporanBulanan;
+    window.handleGenerateRaport = handleGenerateRaport;
+    window.handleKeteranganCheckbox = handleKeteranganCheckbox;
+
+    async function init() {
+      const initResult = await window.dataSdk.init(dataHandler);
+      if (!initResult.isOk) {
+        document.getElementById('app').innerHTML = `
+          <div class="w-full h-full flex items-center justify-center bg-red-50">
+            <p class="text-red-700 font-medium">Gagal menginisialisasi sistem. Silakan muat ulang halaman.</p>
+          </div>
+        `;
+        return;
+      }
+      
+      isInitialized = true;
+      render();
+    }
+
+    init();
+  </script>
+ <script>(function(){function c(){var b=a.contentDocument||a.contentWindow.document;if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'9b92ec9db61216ec',t:'MTc2NzYxNTU3MC4wMDAwMDA='};var a=document.createElement('script');a.nonce='';a.src='/cdn-cgi/challenge-platform/scripts/jsd/main.js';document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+</html>
